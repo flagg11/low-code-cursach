@@ -1,0 +1,19 @@
+# Локальная модель, временные файлы и окружения
+*.gguf
+*.part
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.log
+*.~lgp
+~$*
+.env
+.env.*
+*.db-journal
+*.db-wal
+*.db-shm
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

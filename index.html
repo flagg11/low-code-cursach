@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Анализ отзывов пассажиров</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f4;color:#152e38;font:16px/1.48 'Segoe UI',sans-serif}main,header div{width:min(1150px,94%);margin:auto}header{background:#12313d;color:white}header div{display:flex;align-items:center;justify-content:space-between;padding:18px 0;gap:12px}header b{font-size:18px}header span{font-size:14px;color:#bce5de}h1{font-size:clamp(25px,3vw,38px);letter-spacing:-.8px;margin:26px 0 0}h2{font-size:20px;margin:0 0 14px}p{margin:4px 0 16px}.sub,small{color:#536b74}section{border:1px solid #d6e0e0;border-radius:13px;background:white;padding:22px;margin-bottom:18px}button,input,textarea,select{font:inherit;color:inherit;padding:9px 13px;border:1px solid #c7d4d7;border-radius:7px;background:white}button{cursor:pointer}button:hover{background:#eef6f5}button:disabled{opacity:.6;cursor:progress}button.primary,button.active{background:#006b64;color:white;border-color:#006b64}textarea{width:100%;resize:vertical;min-height:84px;display:block;margin-bottom:10px}#result{display:block;margin:10px 0 0}#cols{display:grid;grid-template-columns:1.13fr 1fr;gap:18px}.bar{display:grid;grid-template-columns:minmax(145px,1.3fr) 1fr 30px;align-items:center;text-align:left;width:100%;gap:10px;border:none;padding:6px 0}.bar b{text-align:right}.bar i{display:block;background:#ecf0f1;border-radius:3px}.bar em{display:block;background:#007a71;height:13px;border-radius:3px}.num{font-variant-numeric:tabular-nums}.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.tools input{min-width:110px;flex:1}.table{overflow:auto}table{width:100%;border-collapse:collapse;font-size:15px;margin-top:12px;text-align:left}th,td{padding:10px 8px;border-bottom:1px solid #e4eaeb;vertical-align:top}th{font-weight:600;color:#42606c;background:#f2f6f7}td:nth-child(2){min-width:225px;width:40%}td:nth-child(3),td:nth-child(4){min-width:109px}.pill{font-size:13px;background:#dff3ea;color:#075e48;border-radius:5px;padding:2px 6px;display:inline-block;margin:2px 2px 0 0}.warn{background:#fff0d6;color:#894504}.metric{font-size:30px;font-weight:600;line-height:1.2}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0}.stats div{padding:16px 18px;background:white;border-radius:11px;border:1px solid #d6e0e0}.stats small{display:block;font-size:14px;margin-top:6px}footer{margin:0 0 30px;color:#52666e;font-size:14px}.compare{border-top:1px solid #e1e9e9;padding-top:12px;margin:12px 0 0}.muted{color:#5c7077}#test[hidden],#offline[hidden]{display:none}
+@media(max-width:850px){#cols{display:block}.stats{grid-template-columns:1fr 1fr}section{padding:15px}.metric{font-size:25px}header b{font-size:16px}}
+</style></head>
+<body><header><div><b>Междугородние перевозки</b><span id="mode"></span></div></header>
+<main><h1>Проблемы в отзывах пассажиров</h1>
+<p class="sub">Контрольная выборка · Синтетические отзывы · Qwen2.5-1.5B-Instruct</p>
+<div class="stats" id="stats"></div>
+<div id="cols"><section><h2>Какие проблемы нашла модель</h2><div id="bars"></div>
+<small>Выбери категорию, чтобы увидеть исходные отзывы. Один отзыв может войти в несколько категорий.</small></section>
+<section><div id="offline"><h2>Сравнение с разметкой</h2><p id="summary"></p><p id="quality"></p><p class="compare">Для анализа нового текста запусти <b>Start.cmd</b> из папки проекта. Сохранённые результаты доступны без сервера.</p></div>
+<div id="test" hidden><h2>Разобрать новый отзыв</h2><textarea id="txt" maxlength="800" aria-label="Текст отзыва" placeholder="Напиши отзыв без персональных данных…">Автобус приехал на час позже, а в салоне было холодно.</textarea><button class="primary" id="send">Проверить отзыв</button><output id="result" aria-live="polite"></output><small>Пробный запрос не изменит контрольную выборку.</small></div></section></div>
+<section><h2 id="count"></h2><div class="tools"><input type="search" id="search" aria-label="Поиск" placeholder="Номер или текст отзыва"><select id="category" aria-label="Категория"><option value="">Все категории</option><option value="NONE">Без выявленных жалоб</option></select><select id="filter" aria-label="Проверка"><option value="">Все ответы</option><option value="review">На проверку</option><option value="miss">Ошибки модели</option><option value="ok">Точное совпадение</option></select><button id="reset">Сбросить</button></div>
+<div class="table"><table><thead><tr><th>№</th><th>Отзыв</th><th>Модель</th><th>Эталон</th><th>Словарь</th><th>Контроль</th></tr></thead><tbody id="list"></tbody></table></div></section>
+<footer>Отметка «Проверить» ставится при расхождении со словарём или противоречии между двумя ответами модели. Совпадение со словарём не гарантирует верной классификации.</footer></main>
+<script src="snapshot.js"></script><script>
+const $=i=>document.getElementById(i),{stats,rows,names}=window.SNAPSHOT;
+const fmt=x=>x.toFixed(3).replace('.',','), same=r=>r.labels.join()==r.gold.join(), pretty=ks=>ks.map(k=>names[k]).join(', ')||'Жалоб не выявлено';
+const offline=location.protocol==='file:';
+$('offline').hidden=!offline;$('test').hidden=offline;$('mode').textContent=offline?'Сохранённый расчёт':'Локальный сервер';
+const total=rows.length,review=rows.filter(r=>r.review).length;
+for(const [v,k] of [[total,'Отзывов'],[rows.filter(r=>r.labels.length).length,'С выявленными жалобами'],[review,'На проверку'],[stats.labels.exact+' / '+total,'Точных совпадений']]){
+ const d=document.createElement('div');d.innerHTML='<span class="metric num">'+v+'</span><small>'+k+'</small>';$('stats').append(d)}
+$('summary').textContent='Из '+(stats.labels.micro.tp+stats.labels.micro.fn)+' размеченных проблем найдено '+stats.labels.micro.tp+'. Лишних меток — '+stats.labels.micro.fp+', пропущенных — '+stats.labels.micro.fn+'.';
+$('quality').textContent='Микро-F1 составила '+fmt(stats.labels.micro.f1)+' для двух запросов, '+fmt(stats.direct.micro.f1)+' для одного и '+fmt(stats.baseline.micro.f1)+' для словаря.';
+const groups=Object.keys(names).map(k=>[k,rows.filter(r=>r.labels.includes(k)).length]).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+for(const [k,n] of groups){
+ const b=document.createElement('button');b.className='bar';b.innerHTML='<span>'+names[k]+'</span><i><em style="width:'+100*n/Math.max(1,groups[0][1])+'%"></em></i><b>'+n+'</b>';b.onclick=()=>{$('category').value=k;draw();$('count').scrollIntoView({block:'nearest'})};$('bars').append(b);
+ $('category').add(new Option(names[k],k))}
+function draw(){
+ const q=$('search').value.toLowerCase().trim(),c=$('category').value,f=$('filter').value;
+ const subset=rows.filter(r=>(!q||(''+r.id+' '+r.text).toLowerCase().includes(q))&&(!c||(c==='NONE'?!r.labels.length:r.labels.includes(c)))&&(!f||(f==='review'?r.review:f==='miss'?!same(r):same(r))));
+ $('count').textContent='Отзывы · '+subset.length+' из '+total;$('list').replaceChildren();
+ for(const r of subset){
+ const tr=$('list').insertRow();tr.insertCell().textContent=r.id;tr.insertCell().textContent=r.text;
+ for(const field of ['labels','gold','baseline']){
+ const cell=tr.insertCell();if(!r[field].length)cell.textContent='Нет';
+ for(const k of r[field]){const e=document.createElement('span');e.className='pill'+(field==='labels'&&!r.gold.includes(k)?' warn':'');e.textContent=names[k];cell.append(e)}}
+ const last=tr.insertCell();last.textContent=(r.review?'Проверить':'Без флага')+' · '+(same(r)?'верно':'ошибка');if(!same(r))last.style.color='#954612';
+ }}
+for(const x of ['search','category','filter'])$(x).oninput=draw;
+$('reset').onclick=()=>{for(const x of ['search','category','filter'])$(x).value='';draw()};draw();
+$('send').onclick=async()=>{const t=$('txt').value.trim();if(!t){$('result').textContent='Добавь текст отзыва.';return}
+ $('send').disabled=true;$('result').textContent='Модель анализирует текст…';
+ try{const res=await fetch('/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:1,text:t})});const r=await res.json();if(!res.ok)throw new Error(r.error);$('result').textContent=pretty(r.labels)+'. '+(r.review?'Нужна проверка. ':'')+'Словарь — '+pretty(r.baseline)+'.'}
+ catch(e){$('result').textContent='Не удалось выполнить анализ. '+e.message}finally{$('send').disabled=false}};
+</script></body></html>

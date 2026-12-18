@@ -1,0 +1,156 @@
+{
+  "name": "58. Анализ отзывов пассажиров",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "58c13c42-32b2-42de-9a05-4e0014665970",
+      "name": "Запуск",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8058/reviews",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "58c13c42-32b2-42de-9a05-4e0014665971",
+      "name": "Загрузить отзывы",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {
+          "reset": false
+        }
+      },
+      "id": "58c13c42-32b2-42de-9a05-4e0014665972",
+      "name": "По одному отзыву",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        500,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8058/analyze",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $json.id, text: $json.text }) }}",
+        "options": {
+          "timeout": 300000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "58c13c42-32b2-42de-9a05-4e0014665973",
+      "name": "Выделить проблемы",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        760,
+        360
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Из GET берём исходный id, даже если API вернул ошибку без номера.\nconst source = $('Загрузить отзывы').all().map(row => row.json);\nconst result = $input.all().map(row => row.json);\nif (source.length !== result.length) throw new Error('Ожидался один ответ на каждый отзыв.');\nconst ids = source.map(row => String(row.id ?? '').trim());\nif (ids.includes('') || new Set(ids).size !== ids.length) {\n  throw new Error('У каждого отзыва должен быть уникальный непустой id.');\n}\nconst names = {\n  TIME: 'Расписание и отмена рейса',\n  STAFF: 'Поведение персонала',\n  COMFORT: 'Состояние салона',\n  PAY: 'Билеты и оплата',\n  BAG: 'Багаж',\n  INFO: 'Информирование'\n};\nconst groups = Object.fromEntries(Object.keys(names).map(key => [key, []]));\nconst none = [], errors = [];\nfor (let i = 0; i < source.length; i++) {\n  const row = result[i];\n  const valid = row?.status === 'ok' && String(row.id) === ids[i]\n    && Array.isArray(row.labels)\n    && row.labels.every(key => typeof key === 'string' && Object.hasOwn(names, key));\n  if (!valid) errors.push(ids[i]);\n  else if (!row.labels.length) none.push(ids[i]);\n  else for (const key of new Set(row.labels)) groups[key].push(ids[i]);\n}\nfunction line(code, title, list) {\n  return {json: {\n    'Код': code, 'Категория': title, 'Отзывов': list.length,\n    'Доля от всех, %': ids.length ? Number((100 * list.length / ids.length).toFixed(2)) : 0,\n    'Всего': ids.length, 'ID отзывов': list.join(', ')\n  }};\n}\nconst output = Object.keys(names)\n  .sort((a, b) => groups[b].length - groups[a].length)\n  .map(k => line(k, names[k], groups[k]));\noutput.push(line('NONE', 'Жалоб не выявлено', none));\noutput.push(line('ERROR', 'Ошибка анализа', errors));\nreturn output;"
+      },
+      "id": "58c13c42-32b2-42de-9a05-4e0014665974",
+      "name": "Сводка по проблемам",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        80
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Запуск": {
+      "main": [
+        [
+          {
+            "node": "Загрузить отзывы",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Загрузить отзывы": {
+      "main": [
+        [
+          {
+            "node": "По одному отзыву",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "По одному отзыву": {
+      "main": [
+        [
+          {
+            "node": "Сводка по проблемам",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Выделить проблемы",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Выделить проблемы": {
+      "main": [
+        [
+          {
+            "node": "По одному отзыву",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": false
+  }
+}
